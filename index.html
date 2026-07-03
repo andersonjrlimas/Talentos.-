@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, maximum-scale=5.0">
+    <title>Talentos - Meu Repertório</title>
+    <style>
+        body { background-color: #000; color: #fff; font-family: Arial, sans-serif; margin: 0; padding: 20px; overflow-x: hidden; }
+        
+        /* Topo Ajustado para a Logo Centralizada */
+        .header-principal { display: flex; flex-direction: column; align-items: center; justify-content: center; border-bottom: 2px solid #ff6600; padding-bottom: 15px; margin-bottom: 15px; position: relative; }
+        .logo-escola { max-width: 180px; height: auto; display: block; margin: 0 auto; }
+        .btn-config { background: none; border: none; color: #ff6600; font-size: 24px; cursor: pointer; padding: 5px; position: absolute; right: 0; top: 10px; }
+        
+        .painel-backup { display: none; background-color: #111; border: 1px dashed #ff6600; padding: 15px; margin-bottom: 20px; text-align: center; }
+        .painel-backup.ativo { display: block; }
+        .btn-backup { background-color: #333; color: #ff6600; border: 1px solid #ff6600; padding: 8px 15px; font-weight: bold; cursor: pointer; margin: 5px; font-size: 12px; }
+        .categoria-header { background-color: #1a1a1a; color: #ff6600; padding: 15px; margin-top: 15px; cursor: pointer; border-left: 5px solid #ff6600; font-weight: bold; display: flex; justify-content: space-between; user-select: none; }
+        .categoria-conteudo { display: none; background-color: #111; padding: 15px; }
+        .categoria-conteudo.ativo { display: block; }
+        
+        /* Área de Upload Ajustada */
+        .upload-area { margin-bottom: 20px; padding: 15px; border: 1px dashed #ff6600; text-align: center; background-color: #0a0a0a; }
+        .btn-escolher { background-color: #222; color: #fff; border: 1px solid #555; padding: 8px; margin: 5px 0; cursor: pointer; width: 100%; font-size: 13px; text-align: left; }
+        .btn-upload { background-color: #ff6600; color: #000; padding: 12px; border: none; cursor: pointer; font-weight: bold; width: 100%; margin-top: 10px; }
+        
+        .lista-cifras { display: flex; flex-direction: column; gap: 15px; margin-top: 15px; }
+        .cifra-item { border: 1px solid #333; padding: 10px; background: #050505; position: relative; overflow: hidden; border-radius: 6px; }
+        .cifra-item img { width: 100%; height: auto; display: block; transform-origin: center center; transform: translate(0px, 0px) scale(1); transition: transform 0.05s ease-out; touch-action: none; }
+        
+        /* Container do Player de Áudio */
+        .audio-container { margin-top: 12px; padding-top: 12px; border-top: 1px solid #222; display: flex; flex-direction: column; gap: 8px; }
+        audio { width: 100%; filter: invert(1) hue-rotate(180deg); }
+        .btn-remover-audio { background-color: #333; color: #ff6600; border: 1px solid #ff6600; border-radius: 4px; padding: 6px; font-size: 11px; font-weight: bold; cursor: pointer; width: 100%; text-align: center; }
+
+        /* Área de Anotações */
+        .nota-container { margin-top: 12px; padding: 10px; background-color: #111; border: 1px solid #222; border-radius: 4px; }
+        .nota-texto { font-size: 13px; color: #ddd; min-height: 20px; cursor: pointer; font-style: italic; display: flex; align-items: center; gap: 5px; }
+        .nota-texto:empty::before { content: "📝 Adicionar anotação ou dica para esta música..."; color: #666; }
+        .nota-editor { display: none; flex-direction: column; gap: 5px; }
+        .nota-input { background: #000; color: #fff; border: 1px solid #ff6600; padding: 8px; font-size: 13px; resize: none; width: 100%; box-sizing: border-box; font-family: Arial, sans-serif; }
+        .nota-contador { font-size: 10px; color: #666; text-align: right; }
+        .btn-salvar-nota { background-color: #ff6600; color: #000; border: none; padding: 6px; font-weight: bold; font-size: 12px; cursor: pointer; border-radius: 3px; align-self: flex-end; }
+
+        .acoes-musica { display: flex; gap: 10px; margin-top: 15px; position: relative; z-index: 10; border-top: 1px solid #222; padding-top: 10px; }
+        .btn-acao { flex: 1; padding: 10px; border: none; cursor: pointer; font-weight: bold; color: white; }
+        .btn-compartilhar { background-color: #28a745; } 
+        .btn-excluir { background-color: #dc3545; }
+    </style>
+</head>
+<body>
+
+    <div class="header-principal">
+        <img class="logo-escola" src="COLE_O_LINK_DA_SUA_LOGO_AQUI" alt="Talentos">
+        <button class="btn-config" onclick="toggleBackup()" title="Configurações">⚙</button>
+    </div>
+
+    <div id="painelBackup" class="painel-backup">
+        <button class="btn-backup" onclick="exportarRepertorio()">⬇ EXPORTAR TUDO</button>
+        <button class="btn-backup" onclick="document.getElementById('inputImportar').click()">⬆ IMPORTAR TUDO</button>
+        <input type="file" id="inputImportar" accept=".json" style="display:none" onchange="importarRepertorio(this)">
+    </div>
+
+    <div id="container-categorias"></div>
+
+    <script>
+        const categorias = ['Sertanejo', 'Gospel', 'Católico', 'Pop Rock', 'MPB'];
+        const audiosTemporarios = {};
+
+        function criarEstrutura() {
+            const container = document.getElementById('container-categorias');
+            container.innerHTML = categorias.map(cat => {
+                const id = cat.toLowerCase().replace(/\s+/g, '');
+                return `
+                    <div class="categoria-header" onclick="toggle('${id}', this)">${cat} <span class="icone">+</span></div>
+                    <div id="${id}" class="categoria-conteudo">
+                        <div class="upload-area">
+                            <input type="file" id="file-${id}" accept="image/*" style="display:none" onchange="atualizarLabelFoto('${id}')">
+                            <button class="btn-escolher" id="lbl-file-${id}" onclick="document.getElementById('file-${id}').click()">📷 1. Selecionar Foto da Cifra (Obrigatório)</button>
+                            
+                            <input type="file" id="audio-${id}" accept="audio/*" style="display:none" onchange="processarAudioTemporario('${id}')">
+                            <button class="btn-escolher" id="lbl-audio-${id}" onclick="document.getElementById('audio-${id}').click()">🎵 2. Selecionar Áudio da Guia (Opcional)</button>
+                            
+                            <button class="btn-upload" onclick="adicionarCifraCompleta('${id}')">SALVAR MÚSICA NO REPERTÓRIO</button>
+                        </div>
+                        <div id="lista-${id}" class="lista-cifras"></div>
+                    </div>
+                `;
+            }).join('');
+            categorias.forEach(cat => carregarCifras(cat.toLowerCase().replace(/\s+/g, '')));
+        }
+
+        function toggleBackup() { document.getElementById('painelBackup').classList.toggle('ativo'); }
+        function toggle(id, headerEl) {
+            const conteudo = document.getElementById(id);
+            const icone = headerEl.querySelector('.icone');
+            const estaAtivo = conteudo.classList.toggle('ativo');
+            icone.textContent = estaAtivo ? '-' : '+';
+        }
+
+        function atualizarLabelFoto(cat) {
+            const input = document.getElementById(`file-${cat}`);
+            const lbl = document.getElementById(`lbl-file-${cat}`);
+            if(input.files[0]) {
+                lbl.textContent = "📷 Foto selecionada: " + input.files[0].name;
+                lbl.style.borderColor = "#ff6600";
+            }
+        }
+
+        function processarAudioTemporario(cat) {
+            const input = document.getElementById(`audio-${cat}`);
+            const lbl = document.getElementById(`lbl-audio-${cat}`);
+            const file = input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                audiosTemporarios[cat] = e.target.result;
+                lbl.textContent = "🎵 Áudio selecionado: " + file.name;
+                lbl.style.borderColor = "#ff6600";
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function adicionarCifraCompleta(cat) {
+            const fileInput = document.getElementById(`file-${cat}`);
+            const fileFoto = fileInput.files[0];
+            
+            if (!fileFoto) {
+                alert("Por favor, selecione pelo menos a foto da cifra!");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const dadosMusica = {
+                    id: Date.now(), 
+                    foto: e.target.result,
+                    audio: audiosTemporarios[cat] || "",
+                    nota: ""
+                };
+
+                salvarNoLocalStorage(cat, dadosMusica);
+                renderizar(cat, dadosMusica);
+
+                fileInput.value = "";
+                document.getElementById(`audio-${cat}`).value = "";
+                document.getElementById(`lbl-file-${cat}`).textContent = "📷 1. Selecionar Foto da Cifra (Obrigatório)";
+                document.getElementById(`lbl-audio-${cat}`).textContent = "🎵 2. Selecionar Áudio da Guia (Opcional)";
+                delete audiosTemporarios[cat];
+            };
+            reader.readAsDataURL(fileFoto);
+        }
+
+        function salvarNoLocalStorage(cat, musicaObj) {
+            let lista = JSON.parse(localStorage.getItem(cat) || "[]");
+            lista.push(musicaObj);
+            localStorage.setItem(cat, JSON.stringify(lista));
+        }
+
+        function carregarCifras(cat) {
+            let lista = JSON.parse(localStorage.getItem(cat) || "[]");
+            lista.forEach(item => {
+                if (typeof item === 'string') {
+                    renderizar(cat, { id: Date.now() + Math.random(), foto: item, audio: "", nota: "" });
+                } else {
+                    if (item.nota === undefined) item.nota = "";
+                    renderizar(cat, item);
+                }
+            });
+        }
+
+        function renderizar(cat, musicaObj) {
+            const div = document.createElement('div');
+            div.className = 'cifra-item';
+            div.id = `musica-${musicaObj.id}`; 
+            
+            let htmlConteudo = `<img src="${musicaObj.foto}" alt="Cifra">`;
+
+            if (musicaObj.audio && musicaObj.audio.trim() !== "") {
+                htmlConteudo += `
+                    <div class="audio-container" id="container-audio-${musicaObj.id}">
+                        <audio src="${musicaObj.audio}" controls loop></audio>
+                        <button class="btn-remover-audio" onclick="removerApenasAudio('${cat}', ${musicaObj.id})">🗑️ APAGAR SÓ O ÁUDIO (Liberar Espaço)</button>
+                    </div>
+                `;
+            } else {
+                htmlConteudo += `<div id="container-audio-${musicaObj.id}"></div>`;
+            }
+
+            htmlConteudo += `
+                <div class="nota-container">
+                    <div class="nota-texto" id="txt-nota-${musicaObj.id}" onclick="abrirEditorNota(${musicaObj.id})">${musicaObj.nota}</div>
+                    <div class="nota-editor" id="edt-nota-${musicaObj.id}">
+                        <textarea class="nota-input" id="input-nota-${musicaObj.id}" rows="2" maxlength="200" oninput="atualizarContador(${musicaObj.id})">${musicaObj.nota}</textarea>
+                        <div class="nota-contador"><span id="count-${musicaObj.id}">${musicaObj.nota.length}</span>/200 caracteres</div>
+                        <button class="btn-salvar-nota" onclick="salvarNota('${cat}', ${musicaObj.id})">Salvar Nota</button>
+                    </div>
+                </div>
+            `;
+
+            htmlConteudo += `
+                <div class="acoes-musica">
+                    <button class="btn-acao btn-compartilhar" onclick="compartilharCifra('${musicaObj.foto}')">Compartilhar</button>
+                    <button class="btn-acao btn-excluir" onclick="removerCifra(this, '${cat}', ${musicaObj.id})">Excluir Música</button>
+                </div>
+            `;
+
+            div.innerHTML = htmlConteudo;
+            ativarPincaNoElemento(div.querySelector('img'));
+            document.getElementById('lista-'+cat).appendChild(div);
+        }
+
+        function abrirEditorNota(id) {
+            document.getElementById(`txt-nota-${id}`).style.display = 'none';
+            const editor = document.getElementById(`edt-nota-${id}`);
+            editor.style.display = 'flex';
+            const campo = document.getElementById(`input-nota-${id}`);
+            campo.focus();
+            campo.setSelectionRange(campo.value.length, campo.value.length);
+        }
+
+        function atualizarContador(id) {
+            const total = document.getElementById(`input-nota-${id}`).value.length;
+            document.getElementById(`count-${id}`).textContent = total;
+        }
+
+        function salvarNota(cat, id) {
+            const novoTexto = document.getElementById(`input-nota-${id}`).value;
+            let lista = JSON.parse(localStorage.getItem(cat) || "[]");
+            
+            let listaAtualizada = lista.map(item => {
+                if (item.id === id) {
+                    item.nota = novoTexto;
+                }
+                return item;
+            });
+            
+            localStorage.setItem(cat, JSON.stringify(listaAtualizada));
+
+            const exibicaoTexto = document.getElementById(`txt-nota-${id}`);
+            exibicaoTexto.textContent = novoTexto;
+            exibicaoTexto.style.display = 'flex';
+            document.getElementById(`edt-nota-${id}`).style.display = 'none';
+        }
+
+        function removerApenasAudio(cat, id) {
+            if (confirm("Deseja apagar o áudio guia e deixar apenas a foto da cifra?")) {
+                let lista = JSON.parse(localStorage.getItem(cat) || "[]");
+                
+                let listaAtualizada = lista.map(item => {
+                    if (item.id === id) {
+                        item.audio = ""; 
+                    }
+                    return item;
+                });
+                
+                localStorage.setItem(cat, JSON.stringify(listaAtualizada));
+                
+                const elementoAudio = document.getElementById(`container-audio-${id}`);
+                if (elementoAudio) {
+                    elementoAudio.remove();
+                }
+                alert("Áudio removido com sucesso! Espaço liberado.");
+            }
+        }
+
+        async function compartilharCifra(src) {
+            try {
+                const response = await fetch(src);
+                const blob = await response.blob();
+                const file = new File([blob], "cifra.jpg", { type: "image/jpeg" });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: 'Cifra', text: 'Aqui está a música da aula!' });
+                } else {
+                    alert("Aparelho não suporta compartilhamento direto. Tire um print da tela.");
+                }
+            } catch (err) { alert("Erro ao compartilhar."); }
+        }
+
+        function removerCifra(btn, cat, id) {
+            if (confirm("Deseja realmente excluir esta cifra completa?")) {
+                btn.parentElement.parentElement.remove();
+                let lista = JSON.parse(localStorage.getItem(cat) || "[]");
+                let listaAtualizada = lista.filter(item => {
+                    if (typeof item === 'string') return true; 
+                    return item.id !== id;
+                });
+                localStorage.setItem(cat, JSON.stringify(listaAtualizada));
+            }
+        }
+
+        function activarPincaNoElemento(img) {
+            let evCache = [], prevDiff = -1;
+            let scale = 1, posX = 0, posY = 0;
+            let startX = 0, startY = 0;
+            let isDragging = false;
+
+            img.addEventListener('pointerdown', (ev) => {
+                evCache.push(ev);
+                if (evCache.length === 1) {
+                    startX = ev.clientX - posX;
+                    startY = ev.clientY - posY;
+                    isDragging = true;
+                }
+            });
+
+            img.addEventListener('pointermove', (ev) => {
+                const index = evCache.findIndex((c) => c.pointerId === ev.pointerId);
+                if (index > -1) evCache[index] = ev;
+
+                if (evCache.length === 2) {
+                    ev.preventDefault();
+                    isDragging = false;
+                    const diff = Math.hypot(evCache[0].clientX - evCache[1].clientX, evCache[0].clientY - evCache[1].clientY);
+                    if (prevDiff > 0) {
+                        scale = Math.min(Math.max(scale + (diff - prevDiff) * 0.005, 1), 4);
+                        if (scale === 1) { posX = 0; posY = 0; }
+                        img.style.transform = `translate(${posX}px, ${posY}px) scale(${scale})`;
+                    }
+                    prevDiff = diff;
+                } 
+                else if (evCache.length === 1 && isDragging && scale > 1) {
+                    ev.preventDefault();
+                    posX = ev.clientX - startX;
+                    posY = ev.clientY - startY;
+                    img.style.transform = `translate(${posX}px, ${posY}px) scale(${scale})`;
+                }
+            });
+
+            const up = (ev) => {
+                const index = evCache.findIndex((c) => c.pointerId === ev.pointerId);
+                if (index > -1) evCache.splice(index, 1);
+                if (evCache.length < 2) prevDiff = -1;
+                if (evCache.length === 0) isDragging = false;
+            };
+
+            img.addEventListener('pointerup', up); 
+            img.addEventListener('pointercancel', up);
+        }
+
+        function exportarRepertorio() {
+            const backup = {};
+            categorias.forEach(cat => {
+                const id = cat.toLowerCase().replace(/\s+/g, '');
+                backup[id] = JSON.parse(localStorage.getItem(id) || "[]");
+            });
+            const a = document.createElement('a');
+            a.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backup));
+            a.download = "repertorio_backup.json";
+            a.click();
+        }
+
+        function importarRepertorio(input) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const backup = JSON.parse(e.target.result);
+                    Object.keys(backup).forEach(id => localStorage.setItem(id, JSON.stringify(backup[id])));
+                    window.location.reload();
+                } catch(err) {
+                    alert("Arquivo de backup inválido.");
+                }
+            };
+            reader.readAsText(input.files[0]);
+        }
+
+        criarEstrutura();
+    </script>
+</body>
+</html>
